@@ -27,7 +27,7 @@ class PartnerTrustFooter extends StatelessWidget {
   //   fontFamily: 'YourFont'  (only if that font is added in pubspec.yaml; see the note below)
   static const TextStyle _cbnStyle = TextStyle(
     fontWeight: FontWeight.w800,
-    fontSize: 19,
+    fontSize: 18,
     color: AppColors.textPrimary,
   );
 
@@ -45,7 +45,7 @@ class PartnerTrustFooter extends StatelessWidget {
             _line(const [
               TextSpan(text: 'In partnership with 9 Payment Service Bank'),
             ], _ninepsbLogo),
-            const SizedBox(height: 8),
+            const SizedBox(height: 3),
             // The licence line is about the bank. Keep it clear that it is 9PSB (not SabiSpend)
             // that holds the CBN licence.
             _line(const [

@@ -182,10 +182,8 @@ class _AddFundsScreenState extends State<AddFundsScreen> {
           const SizedBox(height: 28),
           _buildHowItWorks(),
           const SizedBox(height: 20),
-          if (kyc.walletTier < 3) ...[
-            _buildUpgradeCard(context, kyc),
-            const SizedBox(height: 20),
-          ],
+          _buildUpgradeCard(context, kyc),
+          const SizedBox(height: 20),
           _buildAccountNote(),
         ],
       ),
@@ -464,7 +462,12 @@ class _AddFundsScreenState extends State<AddFundsScreen> {
                   Text(
                     pending
                         ? 'Tap to check the status.'
-                        : 'Raise your limits to hold and receive more.',
+                        : (kyc.tierLimits == null
+                              ? 'Raise your limits to hold and receive more.'
+                              : kyc.tierLimits!.summary +
+                                    (kyc.walletTier < 3
+                                        ? ' Tap to raise your limits.'
+                                        : '')),
                     style: const TextStyle(
                       fontSize: 13.5,
                       color: AppColors.textSecondary,

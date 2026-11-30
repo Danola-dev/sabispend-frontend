@@ -16,16 +16,18 @@ class UpgradeException implements Exception {
   String toString() => message;
 }
 
-/// Live tier and limits from 9PSB (the backend never hard-codes them).
+/// The user's tier and the agreed limits of every tier (GET /kyc/limits/).
 class WalletLimits {
   final int walletTier;
   final String? maximumBalance;
   final String? maximumDeposit;
+  final List<TierLimit> tiers; // tier 1, 2 and 3
 
   WalletLimits({
     required this.walletTier,
     this.maximumBalance,
     this.maximumDeposit,
+    this.tiers = const [],
   });
 
   factory WalletLimits.fromJson(Map<String, dynamic> json) {
@@ -33,6 +35,10 @@ class WalletLimits {
       walletTier: (json['wallet_tier'] as num?)?.toInt() ?? 1,
       maximumBalance: json['maximum_balance']?.toString(),
       maximumDeposit: json['maximum_deposit']?.toString(),
+      tiers: (json['tiers'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map(TierLimit.fromJson)
+          .toList(),
     );
   }
 }
@@ -40,14 +46,15 @@ class WalletLimits {
 class KYCUpgradeApi {
   /// Tier 1 -> 2.
   ///
-  /// [fields]: nin, id_issue_date (yyyy-MM-dd), pep ('YES'/'NO'), house_number, street_name, city,
-  /// state, local_government, nearest_landmark.
-  /// [filePaths]: user_photo, customer_signature, id_card_front, utility_bill (all four required).
+  /// [fields]: nin, id_issue_date (yyyy-MM-dd), occupation, house_number, street_name, city, state,
+  /// local_government, nearest_landmark. The politically-exposed answer and the user's photo are NOT
+  /// part of tier 2: they were given at tier 1 and already sent to 9PSB.
+  /// [filePaths]: customer_signature, id_card_front, utility_bill.
   static Future<KYCStatus> submitUpgrade({
     required Map<String, String> fields,
     required Map<String, String> filePaths,
   }) {
-    return _postMultipart('/kyc/upgrade/', fields, filePaths);
+    return postMultipart('/kyc/upgrade/', fields, filePaths);
   }
 
   /// Tier 2 -> 3: one proof-of-address photo. [nin] is only needed when the account has no NIN on
@@ -56,7 +63,7 @@ class KYCUpgradeApi {
     String nin = '',
     required String proofOfAddressPath,
   }) {
-    return _postMultipart(
+    return postMultipart(
       '/kyc/upgrade/tier3/',
       {if (nin.isNotEmpty) 'nin': nin},
       {'proof_of_address': proofOfAddressPath},
@@ -79,10 +86,10 @@ class KYCUpgradeApi {
     return WalletLimits.fromJson(response);
   }
 
-  // Multipart upload. Uses package:http directly because a file upload cannot go through a
+  /// Multipart upload. Uses package:http directly because a file upload cannot go through a
   // JSON-only client.  NOTE: [ApiClient.baseUrl] must be your API root (the same one ApiClient
   // uses for '/kyc/submit/'); if yours is named differently, change that one reference below.
-  static Future<KYCStatus> _postMultipart(
+  static Future<KYCStatus> postMultipart(
     String path,
     Map<String, String> fields,
     Map<String, String> filePaths,

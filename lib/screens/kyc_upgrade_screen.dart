@@ -31,16 +31,17 @@ class _WalletUpgradeScreenState extends State<WalletUpgradeScreen> {
   String? _loadError;
   String? _errorMessage;
 
-  bool _pep = false;
   DateTime? _issueDate;
 
   final _ninController = TextEditingController();
+  final _bvnController = TextEditingController();
   final _houseController = TextEditingController();
   final _streetController = TextEditingController();
   final _cityController = TextEditingController();
   final _lgaController = TextEditingController();
   final _stateController = TextEditingController();
   final _landmarkController = TextEditingController();
+  final _occupationController = TextEditingController();
 
   final Map<String, String> _images = {}; // backend field name -> file path
 
@@ -54,12 +55,14 @@ class _WalletUpgradeScreenState extends State<WalletUpgradeScreen> {
   void dispose() {
     for (final c in [
       _ninController,
+      _bvnController,
       _houseController,
       _streetController,
       _cityController,
       _lgaController,
       _stateController,
       _landmarkController,
+      _occupationController,
     ]) {
       c.dispose();
     }
@@ -110,19 +113,6 @@ class _WalletUpgradeScreenState extends State<WalletUpgradeScreen> {
   String _two(int n) => n.toString().padLeft(2, '0');
   String _display(DateTime d) => '${_two(d.day)}/${_two(d.month)}/${d.year}';
   String _iso(DateTime d) => '${d.year}-${_two(d.month)}-${_two(d.day)}';
-
-  String _naira(String? raw) {
-    if (raw == null || raw.isEmpty) return '—';
-    final value = double.tryParse(raw);
-    if (value == null) return raw;
-    final whole = value.round().toString();
-    final buffer = StringBuffer();
-    for (int i = 0; i < whole.length; i++) {
-      if (i != 0 && (whole.length - i) % 3 == 0) buffer.write(',');
-      buffer.write(whole[i]);
-    }
-    return '₦$buffer';
-  }
 
   Future<void> _pickIssueDate() async {
     final now = DateTime.now();
@@ -182,17 +172,14 @@ class _WalletUpgradeScreenState extends State<WalletUpgradeScreen> {
 
   bool _filled(TextEditingController c) => c.text.trim().isNotEmpty;
 
-  /// 9PSB's test wallets report limits of 0. Only show limits that are real numbers above zero.
-  bool _limitsKnown(WalletLimits? limits) {
-    if (limits == null) return false;
-    final balance = double.tryParse(limits.maximumBalance ?? '') ?? 0;
-    final deposit = double.tryParse(limits.maximumDeposit ?? '') ?? 0;
-    return balance > 0 || deposit > 0;
-  }
+  // 9PSB wants both the NIN and the BVN for an upgrade. The one given at sign-up is already on file.
+  bool get _ninOnFile => _status?.ninOnFile ?? false;
+  bool get _bvnOnFile => _status?.bvnOnFile ?? true;
 
   bool get _canSubmitTier2 =>
       !_isSubmitting &&
-      _ninController.text.length == 11 &&
+      (_ninOnFile || _ninController.text.length == 11) &&
+      (_bvnOnFile || _bvnController.text.length == 11) &&
       _issueDate != null &&
       _filled(_houseController) &&
       _filled(_streetController) &&
@@ -200,7 +187,7 @@ class _WalletUpgradeScreenState extends State<WalletUpgradeScreen> {
       _filled(_lgaController) &&
       _filled(_stateController) &&
       _filled(_landmarkController) &&
-      _images.containsKey('user_photo') &&
+      _filled(_occupationController) &&
       _images.containsKey('customer_signature') &&
       _images.containsKey('id_card_front') &&
       _images.containsKey('utility_bill');
@@ -220,9 +207,10 @@ class _WalletUpgradeScreenState extends State<WalletUpgradeScreen> {
     try {
       final result = await KYCUpgradeApi.submitUpgrade(
         fields: {
-          'nin': _ninController.text.trim(),
+          if (!_ninOnFile) 'nin': _ninController.text.trim(),
+          if (!_bvnOnFile) 'bvn': _bvnController.text.trim(),
           'id_issue_date': _iso(_issueDate!),
-          'pep': _pep ? 'YES' : 'NO',
+          'occupation': _occupationController.text.trim(),
           'house_number': _houseController.text.trim(),
           'street_name': _streetController.text.trim(),
           'city': _cityController.text.trim(),
@@ -231,7 +219,6 @@ class _WalletUpgradeScreenState extends State<WalletUpgradeScreen> {
           'nearest_landmark': _landmarkController.text.trim(),
         },
         filePaths: {
-          'user_photo': _images['user_photo']!,
           'customer_signature': _images['customer_signature']!,
           'id_card_front': _images['id_card_front']!,
           'utility_bill': _images['utility_bill']!,
@@ -381,39 +368,129 @@ class _WalletUpgradeScreenState extends State<WalletUpgradeScreen> {
   }
 
   Widget _buildTierCard(KYCStatus status) {
-    final limits = _limits;
+    final tiers = _limits?.tiers ?? const <TierLimit>[];
+    TierLimit? current = status.tierLimits;
+    if (current == null && tiers.isNotEmpty) {
+      current = tiers.firstWhere(
+        (t) => t.tier == status.walletTier,
+        orElse: () => tiers.first,
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [AppColors.teal, AppColors.tealDark],
+            ),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Your account level: Tier ${status.walletTier}',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                current == null
+                    ? 'Higher tiers let you hold and receive more.'
+                    : '${current.depositLine}\n${current.balanceLine}',
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  color: Colors.white70,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (tiers.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          _buildTierTable(tiers, status.walletTier),
+        ],
+      ],
+    );
+  }
+
+  /// All three levels side by side, with the user's own level highlighted.
+  Widget _buildTierTable(List<TierLimit> tiers, int currentTier) {
+    const head = TextStyle(
+      fontSize: 12.5,
+      fontWeight: FontWeight.w600,
+      color: AppColors.textSecondary,
+    );
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppColors.teal, AppColors.tealDark],
-        ),
-        borderRadius: BorderRadius.circular(16),
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Your account level: Tier ${status.walletTier}',
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
+          const Padding(
+            padding: EdgeInsets.fromLTRB(14, 12, 14, 8),
+            child: Row(
+              children: [
+                Expanded(flex: 2, child: Text('Level', style: head)),
+                Expanded(flex: 3, child: Text('Single deposit', style: head)),
+                Expanded(flex: 3, child: Text('Balance', style: head)),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            !_limitsKnown(limits)
-                ? 'Higher tiers let you hold and receive more.'
-                : 'Highest balance: ${_naira(limits!.maximumBalance)}\n'
-                      'Highest single deposit: ${_naira(limits!.maximumDeposit)}',
-            style: const TextStyle(
-              fontSize: 14.5,
-              color: Colors.white70,
-              height: 1.5,
+          for (final t in tiers) ...[
+            const Divider(height: 1, color: AppColors.border),
+            Container(
+              color: t.tier == currentTier ? AppColors.tealTint : null,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      'Tier ${t.tier}',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: t.tier == currentTier
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 3,
+                    child: Text(
+                      t.depositText,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 3,
+                    child: Text(
+                      t.balanceText,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -441,23 +518,41 @@ class _WalletUpgradeScreenState extends State<WalletUpgradeScreen> {
       children: [
         _buildNote(
           Icons.checklist_rounded,
-          'Have these ready: your NIN, your NIN slip or card, a utility bill '
+          'Have these ready: your NIN (and BVN if we ask), your NIN slip or card, a utility bill '
           '(light, water or similar), and a pen and paper for your signature.',
         ),
         const SizedBox(height: 20),
-        _label('National Identification Number (NIN)'),
-        _field(
-          _ninController,
-          hint: '11 digits',
-          keyboard: TextInputType.number,
-          formatters: [
-            FilteringTextInputFormatter.digitsOnly,
-            LengthLimitingTextInputFormatter(11),
-          ],
-        ),
-        const SizedBox(height: 16),
+        if (!_ninOnFile) ...[
+          _label('National Identification Number (NIN)'),
+          _field(
+            _ninController,
+            hint: '11 digits',
+            keyboard: TextInputType.number,
+            formatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(11),
+            ],
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (!_bvnOnFile) ...[
+          _label('Bank Verification Number (BVN)'),
+          _field(
+            _bvnController,
+            hint: '11 digits',
+            keyboard: TextInputType.number,
+            formatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(11),
+            ],
+          ),
+          const SizedBox(height: 16),
+        ],
         _label('Date your NIN was issued'),
         _dateField(),
+        const SizedBox(height: 16),
+        _label('Occupation'),
+        _field(_occupationController, hint: 'e.g. Teacher, Trader, Engineer'),
         const SizedBox(height: 22),
         const Text(
           'Where you live',
@@ -525,21 +620,6 @@ class _WalletUpgradeScreenState extends State<WalletUpgradeScreen> {
         const SizedBox(height: 14),
         _label('Nearest landmark'),
         _field(_landmarkController, hint: 'Opposite the Mobil filling station'),
-        const SizedBox(height: 16),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          value: _pep,
-          activeColor: AppColors.teal,
-          title: const Text(
-            'I hold, or recently held, a senior public office',
-            style: TextStyle(fontSize: 14.5, color: AppColors.textPrimary),
-          ),
-          subtitle: const Text(
-            'Politically exposed person. Leave off if this doesn\'t apply.',
-            style: TextStyle(fontSize: 12.5),
-          ),
-          onChanged: (v) => setState(() => _pep = v),
-        ),
         const SizedBox(height: 18),
         const Text(
           'Photos',
@@ -550,7 +630,6 @@ class _WalletUpgradeScreenState extends State<WalletUpgradeScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        _imageTile('user_photo', 'Your photo', 'A clear selfie, face visible'),
         _imageTile(
           'customer_signature',
           'Your signature',

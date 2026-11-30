@@ -1,11 +1,16 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:first_app/app_colors.dart';
 import 'package:first_app/kyc_api.dart';
 import 'package:first_app/api_client.dart';
+import 'package:first_app/kyc_upgrade_api.dart';
 
 /// Shown the first time a user tries to fund their account. Two steps:
-///   1. name, date of birth, gender, address + BVN  -> 9PSB sends a code to the phone linked to the BVN
+///   1. name, date of birth, gender, address + BVN or NIN (the user's choice) -> 9PSB sends a code to the
+///      phone linked to that ID
 ///   2. enter the 6-digit code                      -> the user's personal 9PSB account number is created
 class BvnKycScreen extends StatefulWidget {
   const BvnKycScreen({super.key});
@@ -23,6 +28,10 @@ class _BvnKycScreenState extends State<BvnKycScreen> {
 
   DateTime? _dob;
   String? _gender; // 'male' | 'female'
+  String _idType = 'bvn'; // 'bvn' | 'nin': the ID the code is sent for
+  bool _pep = false; // politically exposed person
+  String? _photoPath; // the user's own photo
+  final ImagePicker _picker = ImagePicker();
 
   bool _isSubmitting = false;
   bool _isCheckingExisting = true;
@@ -69,6 +78,7 @@ class _BvnKycScreenState extends State<BvnKycScreen> {
       _dob != null &&
       _gender != null &&
       _addressController.text.trim().length >= 5 &&
+      _photoPath != null &&
       !_isSubmitting;
 
   bool get _canVerify => _otpController.text.length == 6 && !_isSubmitting;
@@ -85,7 +95,7 @@ class _BvnKycScreenState extends State<BvnKycScreen> {
       initialDate: _dob ?? DateTime(now.year - 25, now.month, now.day),
       firstDate: DateTime(1920),
       lastDate: DateTime(now.year - 18, now.month, now.day),
-      helpText: 'Date of birth (as on your BVN)',
+      helpText: 'Date of birth (as on your BVN or NIN)',
     );
     if (picked != null && mounted) setState(() => _dob = picked);
   }
@@ -98,18 +108,24 @@ class _BvnKycScreenState extends State<BvnKycScreen> {
 
     try {
       final result = await KYCApi.submitKYC(
-        bvn: _bvnController.text,
+        idType: _idType,
+        idNumber: _bvnController.text,
         firstName: _firstNameController.text.trim(),
         lastName: _lastNameController.text.trim(),
         dateOfBirth: _isoDob(_dob!),
         gender: _gender!,
         address: _addressController.text.trim(),
+        pep: _pep ? 'YES' : 'NO',
+        photoPath: _photoPath!,
       );
 
       if (!mounted) return;
       _otpController.clear();
       setState(() => _result = result);
     } on ApiException catch (e) {
+      if (mounted) setState(() => _errorMessage = e.message);
+    } on UpgradeException catch (e) {
+      // thrown by the file upload that carries the photo
       if (mounted) setState(() => _errorMessage = e.message);
     } catch (e) {
       if (mounted) {
@@ -247,8 +263,8 @@ class _BvnKycScreenState extends State<BvnKycScreen> {
         ),
         const SizedBox(height: 10),
         const Text(
-          'We use your BVN to confirm it\'s really you. We\'ll text a code to '
-          'the phone number linked to your BVN, then create a personal 9PSB '
+          'We use your BVN or NIN to confirm it\'s really you. We\'ll text a code '
+          'to the phone number linked to the one you choose, then create a personal 9PSB '
           'account number just for you, so you can fund your wallet by '
           'transfer, the same way you would with any other bank app.',
           style: TextStyle(
@@ -369,7 +385,21 @@ class _BvnKycScreenState extends State<BvnKycScreen> {
         ),
         const SizedBox(height: 18),
 
-        _buildFieldLabel('Bank Verification Number (BVN)'),
+        _buildFieldLabel('Which ID should we use?'),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(child: _buildIdOption('BVN', 'bvn')),
+            const SizedBox(width: 12),
+            Expanded(child: _buildIdOption('NIN', 'nin')),
+          ],
+        ),
+        const SizedBox(height: 18),
+        _buildFieldLabel(
+          _idType == 'bvn'
+              ? 'Bank Verification Number (BVN)'
+              : 'National Identification Number (NIN)',
+        ),
         const SizedBox(height: 6),
         TextField(
           controller: _bvnController,
@@ -387,9 +417,11 @@ class _BvnKycScreenState extends State<BvnKycScreen> {
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 5),
-        const Text(
-          'Dial *565*0# on your registered phone if you don\'t know your BVN.',
-          style: TextStyle(
+        Text(
+          _idType == 'bvn'
+              ? 'Dial *565*0# on your registered phone if you don\'t know your BVN.'
+              : 'Your NIN is the 11-digit number on your NIN slip or in the NIMC app.',
+          style: const TextStyle(
             fontSize: 13.5,
             color: Color.fromARGB(255, 76, 79, 85),
           ),
@@ -409,7 +441,7 @@ class _BvnKycScreenState extends State<BvnKycScreen> {
               SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Enter your name and date of birth exactly as they appear on your BVN.',
+                  'Enter your name and date of birth exactly as they appear on your BVN or NIN.',
                   style: TextStyle(
                     fontSize: 13.5,
                     color: AppColors.textPrimary,
@@ -421,6 +453,10 @@ class _BvnKycScreenState extends State<BvnKycScreen> {
           ),
         ),
 
+        const SizedBox(height: 22),
+        _buildPepSwitch(),
+        const SizedBox(height: 10),
+        _buildPhotoTile(),
         const SizedBox(height: 32),
         _buildPrimaryButton(
           label: 'Send me a code',
@@ -448,6 +484,169 @@ class _BvnKycScreenState extends State<BvnKycScreen> {
           ],
         ),
       ],
+    );
+  }
+
+  Future<void> _pickPhoto() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take a selfie'),
+              onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from gallery'),
+              onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null) return;
+
+    // Downscaled and compressed so the photo stays under the 500KB limit.
+    final picked = await _picker.pickImage(
+      source: source,
+      preferredCameraDevice: CameraDevice.front,
+      maxWidth: 1024,
+      imageQuality: 50,
+    );
+    if (picked == null || !mounted) return;
+
+    final size = await File(picked.path).length();
+    if (size > 500 * 1024) {
+      setState(
+        () => _errorMessage =
+            'That photo is too large (over 500KB). Take it again or choose a smaller one.',
+      );
+      return;
+    }
+    setState(() {
+      _photoPath = picked.path;
+      _errorMessage = null;
+    });
+  }
+
+  Widget _buildPepSwitch() {
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      value: _pep,
+      activeColor: AppColors.teal,
+      title: const Text(
+        'I hold, or recently held, a senior public office',
+        style: TextStyle(fontSize: 14.5, color: AppColors.textPrimary),
+      ),
+      subtitle: const Text(
+        'Politically exposed person. Leave off if this doesn\'t apply.',
+        style: TextStyle(fontSize: 12.5),
+      ),
+      onChanged: (v) => setState(() => _pep = v),
+    );
+  }
+
+  Widget _buildPhotoTile() {
+    final path = _photoPath;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: _isSubmitting ? null : _pickPhoto,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: path == null ? AppColors.border : AppColors.teal,
+          ),
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: path == null
+                  ? Container(
+                      width: 56,
+                      height: 56,
+                      color: AppColors.tealTint,
+                      child: const Icon(
+                        Icons.add_a_photo_outlined,
+                        color: AppColors.teal,
+                      ),
+                    )
+                  : Image.file(
+                      File(path),
+                      width: 56,
+                      height: 56,
+                      fit: BoxFit.cover,
+                    ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Your photo',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    path == null
+                        ? 'A clear selfie with your face visible'
+                        : 'Added. Tap to change.',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.textSecondary,
+                      height: 1.3,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (path != null)
+              const Icon(Icons.check_circle, color: AppColors.teal),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The BVN / NIN choice. Switching clears the number, because it is a different number.
+  Widget _buildIdOption(String label, String value) {
+    final selected = _idType == value;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => setState(() {
+        if (_idType != value) _bvnController.clear();
+        _idType = value;
+      }),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? AppColors.tealDark : AppColors.card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? AppColors.tealDark : AppColors.border,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 15.5,
+            fontWeight: FontWeight.w600,
+            color: selected ? Colors.white : AppColors.textPrimary,
+          ),
+        ),
+      ),
     );
   }
 
@@ -508,10 +707,10 @@ class _BvnKycScreenState extends State<BvnKycScreen> {
         const SizedBox(height: 10),
         Text(
           phone.isEmpty
-              ? 'We sent a 6-digit code to the phone number linked to your BVN. '
+              ? 'We sent a 6-digit code to the phone number linked to your BVN or NIN. '
                     'It expires in 10 minutes.'
               : 'We sent a 6-digit code to $phone, the phone number linked to '
-                    'your BVN. It expires in 10 minutes.',
+                    'your BVN or NIN. It expires in 10 minutes.',
           style: const TextStyle(
             fontSize: 15.5,
             color: Color.fromARGB(255, 78, 83, 88),
