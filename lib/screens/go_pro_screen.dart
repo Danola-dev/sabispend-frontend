@@ -382,6 +382,12 @@ class _GoProScreenState extends State<GoProScreen> {
         description:
             'Deeper spending trends, forecasts, and category breakdowns.',
       ),
+      (
+        icon: Icons.lock_open_rounded,
+        title: '3 early unlocks a month',
+        description:
+            'Free accounts get 1 early unlock a month. Pro gives you 3!.',
+      ),
     ];
 
     return Column(

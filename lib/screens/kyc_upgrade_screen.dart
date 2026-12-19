@@ -126,6 +126,24 @@ class _WalletUpgradeScreenState extends State<WalletUpgradeScreen> {
     if (picked != null && mounted) setState(() => _issueDate = picked);
   }
 
+  /// A friendly message for a camera / photo-library error (no camera on a simulator, access switched off...).
+  String _pickerErrorMessage(PlatformException e, ImageSource source) {
+    if (source == ImageSource.camera) {
+      switch (e.code) {
+        case 'camera_access_denied':
+        case 'camera_access_restricted':
+          return 'Camera access is turned off. Allow it in Settings > SabiSpend, or choose a photo from your gallery.';
+        case 'no_available_camera':
+          return 'No camera is available on this device. Choose a photo from your gallery instead.';
+      }
+      return 'Couldn\'t open the camera. Choose a photo from your gallery instead.';
+    }
+    if (e.code == 'photo_access_denied') {
+      return 'Photo access is turned off. Allow it in Settings > SabiSpend.';
+    }
+    return 'Couldn\'t open your photos. Please try again.';
+  }
+
   Future<void> _pickImage(String key) async {
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
@@ -148,12 +166,32 @@ class _WalletUpgradeScreenState extends State<WalletUpgradeScreen> {
     );
     if (source == null) return;
 
+    // Let the bottom sheet finish closing before the system camera opens. Starting both at once can
+    // freeze the screen on iPhones.
+    await Future.delayed(const Duration(milliseconds: 400));
+    if (!mounted) return;
+
     // Downscaled and compressed so each photo stays under 9PSB's 500KB limit.
-    final picked = await _picker.pickImage(
-      source: source,
-      maxWidth: 1024,
-      imageQuality: 50,
-    );
+    XFile? picked;
+    try {
+      picked = await _picker.pickImage(
+        source: source,
+        maxWidth: 1024,
+        imageQuality: 50,
+      );
+    } on PlatformException catch (e) {
+      if (mounted)
+        setState(() => _errorMessage = _pickerErrorMessage(e, source));
+      return;
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _errorMessage =
+              'Couldn\'t open the camera. Choose a photo from your gallery instead.',
+        );
+      }
+      return;
+    }
     if (picked == null || !mounted) return;
 
     final size = await File(picked.path).length();
@@ -165,7 +203,7 @@ class _WalletUpgradeScreenState extends State<WalletUpgradeScreen> {
       return;
     }
     setState(() {
-      _images[key] = picked.path;
+      _images[key] = picked!.path;
       _errorMessage = null;
     });
   }
@@ -497,14 +535,45 @@ class _WalletUpgradeScreenState extends State<WalletUpgradeScreen> {
   }
 
   Widget _buildPending(KYCStatus status) {
+    final requested = status.walletTier + 1;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildNote(
-          Icons.hourglass_top_rounded,
-          status.upgradeMessage?.isNotEmpty == true
-              ? status.upgradeMessage!
-              : 'Your documents are being reviewed. This can take 1-2 business days. We\'ll notify you.',
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: AppColors.tealTint,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(
+                Icons.hourglass_top_rounded,
+                color: AppColors.teal,
+                size: 28,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Tier $requested upgrade requested',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'In review. 9PSB is checking your documents. We\'ll notify you as soon as it\'s approved, and your account will move to Tier $requested.',
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  color: AppColors.textPrimary,
+                  height: 1.45,
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 16),
         _buildButton(label: 'Check status', enabled: true, onTap: _load),
@@ -550,6 +619,12 @@ class _WalletUpgradeScreenState extends State<WalletUpgradeScreen> {
         ],
         _label('Date your NIN was issued'),
         _dateField(),
+        const SizedBox(height: 6),
+        const Text(
+          'Check your NIN slip or the NIMC app. If you\'re not sure, '
+          'look for "date of issue".',
+          style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+        ),
         const SizedBox(height: 16),
         _label('Occupation'),
         _field(_occupationController, hint: 'e.g. Teacher, Trader, Engineer'),

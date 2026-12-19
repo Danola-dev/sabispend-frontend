@@ -24,19 +24,22 @@ class BiometricAuthService {
   /// Triggers the actual system Face ID/fingerprint prompt. Returns
   /// true only on genuine success — false for cancellation, failure,
   /// or any error (never throws out to the caller).
+  static bool isAuthenticating = false;
+
   static Future<bool> authenticate({
     String reason = 'Confirm it\'s you',
   }) async {
+    isAuthenticating = true;
     try {
       return await _auth.authenticate(
         localizedReason: reason,
-        biometricOnly:
-            true, // don't fall back to device PIN/pattern here — this app has its own PIN screen for that
-        persistAcrossBackgrounding:
-            true, // survives the app briefly backgrounding mid-prompt (e.g. a notification) — this is the 3.x name for what used to be "stickyAuth"
+        biometricOnly: true,
+        persistAcrossBackgrounding: true,
       );
     } catch (_) {
       return false;
+    } finally {
+      isAuthenticating = false;
     }
   }
 

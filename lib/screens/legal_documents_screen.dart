@@ -71,7 +71,7 @@ class LegalDocumentScreen extends StatelessWidget {
           heading: 'Who we share it with',
           body:
               'We share the minimum data necessary with: our licensed '
-              'payment processing partner (currently Paystack), which '
+              'payment processing partner (currently 9PSB), which '
               'handles BVN verification, deposit account generation, and '
               'the actual movement of money — they process this data under '
               'their own privacy and regulatory obligations as a licensed '
@@ -251,12 +251,13 @@ class LegalDocumentScreen extends StatelessWidget {
               'opportunity to withdraw your funds before termination.',
         ),
         LegalSection(
-          heading: 'No investment or financial advice',
+          heading: 'Use of the app',
           body:
-              'This app is a tool for managing your own money — it does '
-              'not provide investment, tax, or financial advice, and '
-              'nothing in the app should be interpreted as a '
-              'recommendation to make any particular financial decision.',
+              'This app is designed to help users manage their personal '
+              'transactions and related activities. Users are responsible '
+              'for ensuring that the information they provide is accurate '
+              'and that all activities carried out through the app are '
+              'authorized and lawful.',
         ),
         LegalSection(
           heading: 'Contact us',

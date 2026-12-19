@@ -188,10 +188,9 @@ class _SendToBankScreenState extends State<SendToBankScreen> {
 
   String _formatNaira(double amount) => formatNaira(amount);
 
-  // NEW: the amount field now displays comma-formatted text (e.g.
-  // "5,000"), which is NOT directly parseable as a number — every place
-  // that needs the actual numeric value goes through this getter,
-  // which strips the commas first.
+  // The amount field displays comma-formatted text (e.g. "5,000"), which is
+  // NOT directly parseable as a number — every place that needs the actual
+  // numeric value goes through this getter, which strips the commas first.
   double? get _parsedAmount =>
       double.tryParse(_amountController.text.replaceAll(',', ''));
 
@@ -422,7 +421,7 @@ class _SendToBankScreenState extends State<SendToBankScreen> {
               color: const Color.fromARGB(255, 39, 41, 44),
             ),
           ),
-          Spacer(),
+          const Spacer(),
           _isLoadingBalance
               ? const SizedBox(
                   width: 16,
@@ -605,9 +604,6 @@ class _SendToBankScreenState extends State<SendToBankScreen> {
     );
   }
 
-  // CHANGED: added inputFormatters — digits only, then the thousands
-  // separator formatter. Hint updated since ₦0.00 implied decimals,
-  // which this whole-number formatter doesn't support.
   Widget _buildAmountField() {
     final amount = _parsedAmount;
     final belowMinimum = amount != null && amount > 0 && amount < _minTransfer;
@@ -641,8 +637,6 @@ class _SendToBankScreenState extends State<SendToBankScreen> {
       borderRadius: BorderRadius.circular(12),
       onTap: _canProceed
           ? () {
-              // CHANGED: use the comma-stripping getter, not a raw parse
-              // of the (now comma-formatted) controller text.
               final amount = _parsedAmount!;
 
               if (_saveAsBeneficiary) _saveBeneficiaryInBackground();
@@ -741,125 +735,132 @@ class _BankPickerSheetState extends State<_BankPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    // FIX: the sheet's background used to come from a Container with a
+    // BoxDecoration, which paints OVER the Material that ListTile needs
+    // for its ink/background. Using Material itself as the background
+    // keeps ListTile's ancestor Material visible and removes the error.
+    return SizedBox(
       height: MediaQuery.of(context).size.height * 0.75,
-      decoration: const BoxDecoration(
+      child: Material(
         color: AppColors.surface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      child: Column(
-        children: [
-          const SizedBox(height: 10),
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: AppColors.border,
-              borderRadius: BorderRadius.circular(2),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.border,
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'Select bank',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
+            const SizedBox(height: 16),
+            const Text(
+              'Select bank',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
             ),
-          ),
-          const SizedBox(height: 14),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: TextField(
-              controller: _searchController,
-              autofocus: true,
-              style: const TextStyle(fontSize: 14),
-              decoration: InputDecoration(
-                hintText: 'Search banks',
-                hintStyle: const TextStyle(
-                  color: AppColors.textMuted,
-                  fontSize: 14,
-                ),
-                prefixIcon: const Icon(
-                  Icons.search,
-                  size: 20,
-                  color: AppColors.textMuted,
-                ),
-                filled: true,
-                fillColor: AppColors.card,
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppColors.border),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppColors.border),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(
-                    color: AppColors.teal,
-                    width: 1.5,
+            const SizedBox(height: 14),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextField(
+                controller: _searchController,
+                autofocus: true,
+                style: const TextStyle(fontSize: 14),
+                decoration: InputDecoration(
+                  hintText: 'Search banks',
+                  hintStyle: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 14,
+                  ),
+                  prefixIcon: const Icon(
+                    Icons.search,
+                    size: 20,
+                    color: AppColors.textMuted,
+                  ),
+                  filled: true,
+                  fillColor: AppColors.card,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(
+                      color: AppColors.teal,
+                      width: 1.5,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: widget.isLoading
-                ? const Center(
-                    child: CircularProgressIndicator(color: AppColors.teal),
-                  )
-                : _filteredBanks.isEmpty
-                ? const Center(
-                    child: Text(
-                      'No banks found',
-                      style: TextStyle(
-                        color: AppColors.textMuted,
-                        fontSize: 13,
+            const SizedBox(height: 8),
+            Expanded(
+              child: widget.isLoading
+                  ? const Center(
+                      child: CircularProgressIndicator(color: AppColors.teal),
+                    )
+                  : _filteredBanks.isEmpty
+                  ? const Center(
+                      child: Text(
+                        'No banks found',
+                        style: TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 13,
+                        ),
                       ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      itemCount: _filteredBanks.length,
+                      separatorBuilder: (_, _) =>
+                          const Divider(height: 1, color: AppColors.border),
+                      itemBuilder: (context, index) {
+                        final bank = _filteredBanks[index];
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: const BoxDecoration(
+                              color: AppColors.tealTint,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.account_balance_outlined,
+                              size: 16,
+                              color: AppColors.teal,
+                            ),
+                          ),
+                          title: Text(
+                            bank.name,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          onTap: () => Navigator.of(context).pop(bank),
+                        );
+                      },
                     ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    itemCount: _filteredBanks.length,
-                    separatorBuilder: (_, _) =>
-                        const Divider(height: 1, color: AppColors.border),
-                    itemBuilder: (context, index) {
-                      final bank = _filteredBanks[index];
-                      return ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Container(
-                          width: 34,
-                          height: 34,
-                          decoration: const BoxDecoration(
-                            color: AppColors.tealTint,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.account_balance_outlined,
-                            size: 16,
-                            color: AppColors.teal,
-                          ),
-                        ),
-                        title: Text(
-                          bank.name,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                        onTap: () => Navigator.of(context).pop(bank),
-                      );
-                    },
-                  ),
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -876,109 +877,114 @@ class _BeneficiaryPickerSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    // FIX: same issue as the bank picker — Material provides the
+    // background instead of a decorated Container.
+    return ConstrainedBox(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.7,
       ),
-      decoration: const BoxDecoration(
+      child: Material(
         color: AppColors.surface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 10),
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: AppColors.border,
-              borderRadius: BorderRadius.circular(2),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.border,
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'Saved beneficiaries',
-            style: TextStyle(
-              fontSize: 16.5,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
+            const SizedBox(height: 16),
+            const Text(
+              'Saved beneficiaries',
+              style: TextStyle(
+                fontSize: 16.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          Flexible(
-            child: isLoading
-                ? const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 40),
-                    child: Center(
-                      child: CircularProgressIndicator(color: AppColors.teal),
-                    ),
-                  )
-                : beneficiaries.isEmpty
-                ? const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 40),
-                    child: Text(
-                      'No saved beneficiaries yet.\nSave someone after your next transfer.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        color: Color.fromARGB(255, 50, 52, 56),
-                        height: 1.5,
+            const SizedBox(height: 12),
+            Flexible(
+              child: isLoading
+                  ? const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 40),
+                      child: Center(
+                        child: CircularProgressIndicator(color: AppColors.teal),
                       ),
-                    ),
-                  )
-                : ListView.separated(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    itemCount: beneficiaries.length,
-                    separatorBuilder: (_, _) =>
-                        const Divider(height: 1, color: AppColors.border),
-                    itemBuilder: (context, index) {
-                      final b = beneficiaries[index];
-                      return ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Container(
-                          width: 38,
-                          height: 38,
-                          decoration: const BoxDecoration(
-                            color: AppColors.tealTint,
-                            shape: BoxShape.circle,
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            b.accountName.isNotEmpty ? b.accountName[0] : '?',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.teal,
+                    )
+                  : beneficiaries.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 40),
+                      child: Text(
+                        'No saved beneficiaries yet.\nSave someone after your next transfer.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          color: Color.fromARGB(255, 50, 52, 56),
+                          height: 1.5,
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      itemCount: beneficiaries.length,
+                      separatorBuilder: (_, _) =>
+                          const Divider(height: 1, color: AppColors.border),
+                      itemBuilder: (context, index) {
+                        final b = beneficiaries[index];
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Container(
+                            width: 38,
+                            height: 38,
+                            decoration: const BoxDecoration(
+                              color: AppColors.tealTint,
+                              shape: BoxShape.circle,
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              b.accountName.isNotEmpty ? b.accountName[0] : '?',
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.teal,
+                              ),
                             ),
                           ),
-                        ),
-                        title: Text(
-                          b.accountName,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textPrimary,
+                          title: Text(
+                            b.accountName,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
                           ),
-                        ),
-                        subtitle: Text(
-                          '${b.bankName} · ${b.accountNumber}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textMuted,
+                          subtitle: Text(
+                            '${b.bankName} · ${b.accountNumber}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textMuted,
+                            ),
                           ),
-                        ),
-                        onTap: () => Navigator.of(context).pop(b),
-                      );
-                    },
-                  ),
-          ),
-          const SizedBox(height: 8),
-        ],
+                          onTap: () => Navigator.of(context).pop(b),
+                        );
+                      },
+                    ),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
     );
   }

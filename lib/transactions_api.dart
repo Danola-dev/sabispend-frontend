@@ -105,6 +105,15 @@ class TransactionsApi {
     return TransactionResult.fromJson(response);
   }
 
+  static Future<EarlyUnlockStatus> getEarlyUnlockStatus() async {
+    final token = await TokenStorage.getAccessToken();
+    final response = await ApiClient.get(
+      '/transactions/early-unlock/status/',
+      accessToken: token,
+    );
+    return EarlyUnlockStatus.fromJson(response);
+  }
+
   static Future<TransactionResult> confirmOrEditPayout({
     required String frequency,
     required double amountPerPayout,
@@ -245,6 +254,32 @@ class PayoutHistoryEntry {
     return PayoutHistoryEntry(
       amount: double.parse(json['amount'] as String),
       createdAt: DateTime.parse(json['created_at'] as String),
+    );
+  }
+}
+
+class EarlyUnlockStatus {
+  final bool isPro;
+  final int limit;
+  final int used;
+  final int remaining;
+  final DateTime resetsOn;
+
+  EarlyUnlockStatus({
+    required this.isPro,
+    required this.limit,
+    required this.used,
+    required this.remaining,
+    required this.resetsOn,
+  });
+
+  factory EarlyUnlockStatus.fromJson(Map<String, dynamic> json) {
+    return EarlyUnlockStatus(
+      isPro: json['is_pro'] as bool,
+      limit: json['limit'] as int,
+      used: json['used'] as int,
+      remaining: json['remaining'] as int,
+      resetsOn: DateTime.parse(json['resets_on'] as String),
     );
   }
 }

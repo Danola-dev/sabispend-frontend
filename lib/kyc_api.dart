@@ -109,6 +109,7 @@ class KYCApi {
   /// [dateOfBirth] is sent as yyyy-MM-dd and [gender] as 'male' or 'female'.
   /// [pep] is 'YES' or 'NO' (politically exposed person). [photoPath] is the user's own photo
   /// (JPG/PNG, at most 500KB), so this goes out as a file upload and can throw [UpgradeException].
+  /// [phoneNumber] is the 11-digit number the backend sends to 9PSB.
   /// 9PSB sends a 6-digit code to the phone linked to that BVN or NIN; the result then
   /// has status 'otp_pending' and the user continues with [verifyOtp].
   static Future<KYCStatus> submitKYC({
@@ -121,6 +122,7 @@ class KYCApi {
     required String address,
     required String pep,
     required String photoPath,
+    required String phoneNumber,
   }) {
     return KYCUpgradeApi.postMultipart(
       '/kyc/submit/',
@@ -133,6 +135,7 @@ class KYCApi {
         'gender': gender,
         'address': address,
         'pep': pep,
+        'phone_number': phoneNumber,
       },
       {'user_photo': photoPath},
     );

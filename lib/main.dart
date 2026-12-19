@@ -9,6 +9,12 @@ import 'push_notification_service.dart';
 import 'dart:io';
 import 'package:purchases_flutter/purchases_flutter.dart';
 
+// RevenueCat public SDK keys (one per platform).
+// Paste your keys between the quotes below.
+// iOS keys start with "appl_", Android keys start with "goog_".
+const String _revenueCatIosKey = 'YOUR_REVENUECAT_IOS_PUBLIC_KEY';
+const String _revenueCatAndroidKey = 'goog_rXpbGgQIQWsEIxBQZaNwKqnFmhM';
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
@@ -19,9 +25,9 @@ void main() async {
 
   try {
     if (Platform.isIOS) {
-      await Purchases.configure(
-        PurchasesConfiguration('YOUR_REVENUECAT_IOS_PUBLIC_KEY'),
-      );
+      await Purchases.configure(PurchasesConfiguration(_revenueCatIosKey));
+    } else if (Platform.isAndroid) {
+      await Purchases.configure(PurchasesConfiguration(_revenueCatAndroidKey));
     }
   } catch (e) {
     debugPrint('Purchases init failed: $e');
